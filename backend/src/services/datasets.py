@@ -7,7 +7,7 @@ from src.config.settings import Session
 from src.models.dataset import Dataset
 from src.schemas.resources import dataset_view
 from src.services.audit import record
-from src.utils.csv_data import digest, parse_csv
+from src.utils.csv_data import digest, parse_csv, parse_stamp_csv
 
 
 def require(db, dataset_id):
@@ -49,4 +49,16 @@ def ingest(name, contents, author):
         raise HTTPException(422, str(exc)) from exc
     with Session.begin() as db:
         item, created = save_in(db, name, rows, author)
-        return {**dataset_view(item), "created": created}
+        return {**dataset_view(item), "created": created, "kind": "classic"}
+
+
+def ingest_stamps(name, contents, author):
+    """双机分开录制的逐拍数据；乱序行按内容哈希去重，对拍时再按幕归组。"""
+    try:
+        rows = parse_stamp_csv(contents, PROFILE["stamp_columns"])
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    with Session.begin() as db:
+        item, created = save_in(db, name, rows, author)
+        return {**dataset_view(item), "created": created, "kind": "stamp",
+                "scene_ids": sorted({row["scene_id"] for row in rows})}

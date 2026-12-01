@@ -20,6 +20,14 @@ class Import(Request):
     csv: Annotated[str, StringConstraints(min_length=1, max_length=1_000_000)]
 
 
+class SceneRunRequest(Request):
+    dataset_id: Annotated[str, StringConstraints(min_length=36, max_length=36)]
+    label: Name
+    parameter: FiniteFloat
+    scene_ids: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=64)]],
+                         Field(max_length=200)] | None = None
+
+
 class RunRequest(Request):
     dataset_id: Annotated[str, StringConstraints(min_length=36, max_length=36)]
     label: Name

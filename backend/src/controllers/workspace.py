@@ -21,6 +21,15 @@ def dataset_csv(dataset_id):
         })
 
 
+def stamp_dataset_csv(dataset_id):
+    with Session() as db:
+        dataset = datasets.require(db, dataset_id)
+        contents = render_csv(dataset.rows, [field["key"] for field in PROFILE["stamp_columns"]])
+        return Response(contents, media_type="text/csv", headers={
+            "Content-Disposition": f'attachment; filename="{dataset_id}-stamps.csv"',
+        })
+
+
 def run_details(run_id):
     with Session() as db:
         result = run_view(runs.require(db, run_id), include_result=True)

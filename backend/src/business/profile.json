@@ -99,6 +99,126 @@
     "step": 0.05,
     "description": "对比去零后两区的压力强度，达到阈值即列入该通道。"
   },
+  "stamp_columns": [
+    {
+      "key": "scene_id",
+      "label": "幕号",
+      "type": "text"
+    },
+    {
+      "key": "source",
+      "label": "录制机",
+      "type": "text",
+      "choices": [
+        "board",
+        "pad"
+      ]
+    },
+    {
+      "key": "role",
+      "label": "跺脚用途",
+      "type": "text",
+      "choices": [
+        "reference",
+        "holdout",
+        "pending"
+      ]
+    },
+    {
+      "key": "beat_no",
+      "label": "舞板拍号",
+      "type": "integer",
+      "min": 1,
+      "max": 100000
+    },
+    {
+      "key": "clock_seconds",
+      "label": "本机钟（秒，幕内归零）",
+      "type": "number",
+      "min": 0,
+      "max": 86400
+    },
+    {
+      "key": "tempo_bpm",
+      "label": "幕速度 BPM",
+      "type": "number",
+      "min": 20,
+      "max": 300,
+      "optional": true
+    },
+    {
+      "key": "bridge_1",
+      "label": "传感头 1（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30,
+      "optional": true
+    },
+    {
+      "key": "bridge_2",
+      "label": "传感头 2（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30,
+      "optional": true
+    },
+    {
+      "key": "bridge_3",
+      "label": "传感头 3（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30,
+      "optional": true
+    },
+    {
+      "key": "bridge_4",
+      "label": "传感头 4（mV）",
+      "type": "number",
+      "min": -30,
+      "max": 30,
+      "optional": true
+    },
+    {
+      "key": "left_ref",
+      "label": "左参考压力",
+      "type": "number",
+      "min": -10,
+      "max": 10,
+      "optional": true
+    },
+    {
+      "key": "right_ref",
+      "label": "右参考压力",
+      "type": "number",
+      "min": -10,
+      "max": 10,
+      "optional": true
+    }
+  ],
+  "clock_sync": {
+    "model": "pad_seconds = rate * board_seconds + offset",
+    "half_beat_rule": "半拍 = 60 / tempo_bpm / 2 秒；参考与留出对拍误差均以半拍为门槛。",
+    "methods": [
+      {
+        "key": "median_offset",
+        "label": "中位偏差",
+        "description": "走速固定为 1，钟差取参考跺脚时间差中位数。"
+      },
+      {
+        "key": "ols",
+        "label": "最小二乘",
+        "description": "对参考跺脚时间点拟合直线，同时估计钟差与走速。"
+      },
+      {
+        "key": "theil_sen",
+        "label": "Theil-Sen",
+        "description": "稳健斜率回归，降低个别跺脚抖动对走速的影响。"
+      }
+    ],
+    "ambiguous_rule": "多套对法参考残差均优于半拍，但解混后的触发拍不一致时，幕标待核并冻结交接。",
+    "holdout_rule": "留出跺脚只验收不拟合；任一对法留出最大残差超过半拍即不予交接。",
+    "handoff_rule": "各幕可单独交接；音响 cue 清单沿用舞板机拍号。"
+  },
   "result_columns": [
     {
       "key": "sample_id",

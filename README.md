@@ -17,10 +17,30 @@
 | 模块 | 接口 |
 |---|---|
 | 舞板读数版本 | `GET /api/datasets` 查询，`POST /api/datasets` 按内容哈希登记 CSV |
+| 双机分录版本 | `POST /api/stamp-datasets` 登记舞板机/压力垫机分开录制的逐拍数据，`GET /api/datasets/{id}/stamp-csv` 导出 |
 | 压力解混运行 | `POST /api/runs` 提交异步计算，`GET /api/runs/{id}` 读取状态、结果和指标 |
 | 左右区触发结果 | `GET /api/domain/sound-cues/{run_id}` 提供下游结构化数据，`GET /api/runs/{id}/csv` 导出明细 |
 | 音响 cue 通道表 | `POST /api/runs/{id}/review` 复核签发，`GET /api/runs/{id}/handoff.csv` 导出已签发项目 |
+| 按幕对拍运行 | `POST /api/scene-runs` 按幕提交双机对拍解混，`GET /api/scene-runs/{id}` 读取各对法指标与待核状态 |
+| 幕级音响 cue | `GET /api/domain/scene-sound-cues/{id}` 按舞板拍号输出通道表，`GET /api/scene-runs/{id}/handoff.csv` 导出已签发幕 |
+| 幕级复核 | `POST /api/scene-runs/{id}/review` 按幕签发或退回，`GET /api/scene-reviews` 查询 |
 | 审计 | `GET /api/audit` 读取导入、计算、签发、退回记录 |
+
+## 双机分录与按幕对拍
+
+舞板机与压力垫机分开录制，换幕时两台钟各自归零，钟面只在同一幕内可比。乱序到达的录制数据按 `scene_id` 归组、按各机 `clock_seconds` 排序，对拍模型把压力垫时间映射到舞板时间轴：
+
+```
+pad_seconds = rate * board_seconds + offset
+```
+
+- **参考跺脚**同时踩在两机上、登记同一个舞板拍号，用于拟合钟差 `offset` 与走速 `rate`；三套对法并行：中位偏差（走速固定为 1）、最小二乘、Theil-Sen 稳健斜率。
+- **留出跺脚只验收不拟合**。配对必须拍号一致且时间差不超过半拍（`60 / tempo_bpm / 2` 秒）；任一对法留出最大残差超过半拍，该对法不予交接；没有对法走通时幕记为 `failed`。
+- 几套对法在参考跺脚上都偏不到半拍、解混后的触发拍却不同，幕标 `ambiguous` 待核并冻结交接（`handoff_blocked`），首选对法取 Theil-Sen 的结果供复核员核对。
+- 各幕独立建单、独立交接。worker 租约过期后按幕续跑，重试上限 3 次；一幕至多一条复核记录，重试与重复提交都不会重复签发，已签发幕拒绝重算。
+- 音响 cue 清单沿用舞板机 `beat_no` 作为拍号，按拍号数值排列左右通道与静默拍。
+
+双机录制 CSV 字段：`scene_id, source(board/pad), role(reference/holdout/pending), beat_no, clock_seconds, tempo_bpm, bridge_1..4, left_ref, right_ref`。压力垫机不登记待处理拍、无桥路电压；舞板机待处理拍无参考压力。
 
 ## 模型与输入
 
@@ -83,9 +103,10 @@ curl -fsS http://127.0.0.1:19503/api/auth/login \
 
 ## 维护
 
-- 在容器内重播 seed，执行 `docker compose exec -T backend python -m scripts.seed_demo`。同内容只登记一次。
+- 在容器内重播 seed，执行 `docker compose exec -T backend python -m scripts.seed_demo`。同内容只登记一次；种子同时灌入单流演示集与双机分录两幕演示集。
 - 本地开发可安装 `backend/requirements.txt`，进入 `backend/` 后为 API 与 worker 设置相同的数据库和 Redis 连接，再分别运行 `uvicorn src.main:app` 和 `python -m src.worker`。
-- `backend/src/business` 存放数据生成、核心算法和业务交接，`models/routes/services` 管理存储、认证、任务和复核，`scripts/seed_demo.py` 与 `migrations` 负责初始化。
+- 不依赖容器的测试：设置 `DATABASE_URL` 等环境变量后执行 `python -m pytest tests/`（使用 SQLite 内存库与假 Redis）。
+- `backend/src/business` 存放数据生成、核心算法和业务交接：`clock_sync.py` 管按幕对拍，`scene_pipeline.py` 管幕级编排与待核裁决，`separation.py` 管 FastICA 解混；`models/routes/services` 管理存储、认证、任务和复核，`scripts/seed_demo.py` 与 `migrations` 负责初始化。
 - `BACKEND_PORT`、`DB_PORT` 控制本机端口，`SEED_DEMO` 控制启动演示数据，`DB_PASSWORD` 和 `JWT_SECRET` 配置连接与签名。部署时使用独立签名密钥及数据库密码，并关闭演示数据。
 - `Role`、`Stage`、`Decision` 位于 `src/constants/workflow.py`，用于 JWT、运行响应和复核接口。
 - 停止本项目用 `docker compose down`，保留数据库与计算产物命名卷。

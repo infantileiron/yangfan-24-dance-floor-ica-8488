@@ -35,5 +35,31 @@ def review_view(review):
     }
 
 
+def scene_view(scene):
+    return {
+        "id": scene.id, "dataset_id": scene.dataset_id, "label": scene.label,
+        "scene_id": scene.scene_id, "parameter": scene.parameter, "status": scene.status,
+        "error": scene.error, "actor": scene.actor, "attempts": scene.attempts,
+        "created_at": utc(scene.created_at), "started_at": utc(scene.started_at),
+        "finished_at": utc(scene.finished_at),
+    }
+
+
+def scene_detail_view(scene):
+    item = scene_view(scene)
+    item["result"] = scene.result
+    return item
+
+
+def scene_review_view(review):
+    if review is None:
+        return None
+    return {
+        "id": review.id, "scene_sync_id": review.scene_sync_id, "decision": review.decision,
+        "samples": review.samples, "note": review.note, "reviewer": review.reviewer,
+        "created_at": utc(review.created_at),
+    }
+
+
 def audit_view(event):
     return {"actor": event.actor, "action": event.action, "subject": event.subject, "created_at": utc(event.created_at)}
